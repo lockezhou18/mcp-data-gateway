@@ -177,8 +177,8 @@ def lint_file(path: Path) -> list[Finding]:
             continue
         if not any(_is_register_source(d) for d in node.decorator_list):
             # Also lint classes named ``*Source`` even without the
-            # decorator — many adapters in info_intel are registered
-            # via gateway_adapter.py rather than per-class decorator.
+            # decorator — some integrations register adapters through a
+            # central glue module rather than per-class decorator.
             if not node.name.endswith("Source") and node.name != "SourceBase":
                 continue
         if node.name == "SourceBase":
@@ -249,7 +249,7 @@ def _lint_class(path: Path, cls: ast.ClassDef) -> list[Finding]:
 # ── Walk inputs ─────────────────────────────────────────────────────────────
 
 
-_DEFAULT_PATHS: tuple = ()  # Override via CLI args; no project-specific defaults.
+_DEFAULT_PATHS: tuple[Path, ...] = ()  # No defaults — caller must pass paths.
 
 
 def _iter_py_files(target: Path) -> Iterator[Path]:
@@ -266,8 +266,8 @@ def _iter_py_files(target: Path) -> Iterator[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dgw lint", description=__doc__.split("\n")[0])
     parser.add_argument(
-        "paths", nargs="*",
-        help="Files or directories to lint (default: known source dirs).",
+        "paths", nargs="+",
+        help="Files or directories to lint.",
     )
     parser.add_argument(
         "--strict", action="store_true",
@@ -275,11 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    targets: list[Path] = []
-    if args.paths:
-        targets = [Path(p) for p in args.paths]
-    else:
-        targets = [p for p in _DEFAULT_PATHS if p.exists()]
+    targets: list[Path] = [Path(p) for p in args.paths]
 
     all_findings: list[Finding] = []
     for target in targets:

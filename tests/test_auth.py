@@ -181,20 +181,9 @@ def _spawn_auth_gateway(tmp_path: Path, port: int, agents: list[dict]) -> subpro
     if not venv_python.exists():
         pytest.skip(f"venv not present at {venv_python}")
 
-    info_intel = Path("/nonexistent/path")
-    fin_engine = Path("/nonexistent/path2")
     env = os.environ.copy()
-    env["PYTHONPATH"] = ":".join(
-        [str(repo_root)]
-        + ([str(info_intel)] if info_intel.is_dir() else [])
-        + ([str(fin_engine)] if fin_engine.is_dir() else [])
-    )
-    domains = []
-    if info_intel.is_dir():
-        domains.append()
-    if fin_engine.is_dir():
-        domains.append()
-    env["MCP_GATEWAY_DOMAINS"] = ",".join(domains)
+    env["PYTHONPATH"] = str(repo_root)
+    env["MCP_GATEWAY_DOMAINS"] = ""
     env["MCP_HOST"] = "127.0.0.1"
     env["MCP_PORT"] = str(port)
     env["GATEWAY_LOG_LEVEL"] = "INFO"
@@ -202,7 +191,9 @@ def _spawn_auth_gateway(tmp_path: Path, port: int, agents: list[dict]) -> subpro
 
     registry_path = tmp_path / "agents.json"
     registry_path.write_text(json.dumps({"agents": agents}))
-    env["MCP_AGENTS_REGISTRY_PATH"] = str(registry_path)
+    # Note: AGENT_REGISTRY_PATH override is not implemented in auth.py yet
+    # (see auth.py DEFAULT_REGISTRY_PATH). Acceptance tests that need a
+    # custom registry path would need that env-var hookup added first.
 
     if _nats_reachable():
         env["AGENTBUS_NATS_URL"] = _resolved_nats_url()
@@ -467,14 +458,8 @@ def test_launch_accepts_case_insensitive_localhost_without_auth(tmp_path, host):
     if not venv_python.exists():
         pytest.skip(f"venv not present at {venv_python}")
 
-    info_intel = Path("/nonexistent/path")
-    fin_engine = Path("/nonexistent/path2")
     env = os.environ.copy()
-    env["PYTHONPATH"] = ":".join(
-        [str(repo_root)]
-        + ([str(info_intel)] if info_intel.is_dir() else [])
-        + ([str(fin_engine)] if fin_engine.is_dir() else [])
-    )
+    env["PYTHONPATH"] = str(repo_root)
     env["MCP_GATEWAY_DOMAINS"] = ""
     env["MCP_HOST"] = host
     env["MCP_PORT"] = "8017"
@@ -518,14 +503,8 @@ def test_launch_refuses_non_localhost_without_auth(tmp_path):
     if not venv_python.exists():
         pytest.skip(f"venv not present at {venv_python}")
 
-    info_intel = Path("/nonexistent/path")
-    fin_engine = Path("/nonexistent/path2")
     env = os.environ.copy()
-    env["PYTHONPATH"] = ":".join(
-        [str(repo_root)]
-        + ([str(info_intel)] if info_intel.is_dir() else [])
-        + ([str(fin_engine)] if fin_engine.is_dir() else [])
-    )
+    env["PYTHONPATH"] = str(repo_root)
     env["MCP_GATEWAY_DOMAINS"] = ""
     env["MCP_HOST"] = "0.0.0.0"
     env["MCP_PORT"] = "8016"

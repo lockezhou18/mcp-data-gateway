@@ -3,18 +3,26 @@
 <!--
   macOS launchd service template for mcp-data-gateway (HTTP transport).
 
-  Replace __REPO_ROOT__ with the absolute path to your repo, e.g.
-    /Users/you/mcp-data-gateway
+  Step 1: copy + rename the template, dropping the .tmpl suffix.
+    cp com.datagateway.mcp.plist.tmpl /tmp/com.datagateway.mcp.plist
 
-  Replace __DOMAINS__ with comma-separated module paths that register
-  your source plugins via @register_source, e.g.
-    myapp.sources
+  Step 2: substitute placeholders.
+    Replace __REPO_ROOT__ with the absolute path to your repo, e.g.
+      /Users/you/mcp-data-gateway
+    Replace __DOMAINS__ with comma-separated module paths that register
+    your source plugins via @register_source, e.g.
+      myapp.sources
 
-  Install:
-    cp com.datagateway.mcp.plist ~/Library/LaunchAgents/
+  Optional: rename the <Label> if you already run another instance with
+  the label "com.datagateway.mcp" on the same machine — labels must be
+  unique. Pick e.g. "com.datagateway.mcp-staging" and rename the .plist
+  filename to match.
+
+  Step 3: install.
+    cp /tmp/com.datagateway.mcp.plist ~/Library/LaunchAgents/
     launchctl load -w ~/Library/LaunchAgents/com.datagateway.mcp.plist
 
-  Reload after changes:
+  Reload after code changes:
     launchctl kickstart -k gui/$(id -u)/com.datagateway.mcp
 -->
 <plist version="1.0">

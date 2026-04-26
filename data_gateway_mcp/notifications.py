@@ -2,7 +2,7 @@
 
 Spike A architecture (graded coupling: NATS-only, no agentbus protocol):
 
-    info_intel cron  →  signals.jsonl (NAS)
+    upstream cron    →  signals.jsonl (append-only)
                               │
                               ▼  [JsonlTailer, gateway-side]
                               │

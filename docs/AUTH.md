@@ -22,8 +22,7 @@ print("hash: ", token_hash)  # put in agents.json
 
 ## `agents.json`
 
-Default location: `~/.config/data-gateway/agents.json`  
-Override: `AGENT_REGISTRY_PATH` environment variable.
+Default location: `~/.config/data-gateway/agents.json` (hardcoded — see `auth.py:DEFAULT_REGISTRY_PATH`). Custom-path override via env var is a backlog item.
 
 ```json
 {
@@ -74,9 +73,9 @@ Wildcards are segment-boundary only: `read:source.fin.*` matches `read:source.fi
 
 ## Credential reload
 
-The gateway watches for SIGHUP and re-reads `agents.json` on receipt. No restart needed to add or revoke agents:
+SIGHUP currently reloads only the source-credential CredBox (`credbox.py`); reloading `agents.json` on SIGHUP is a backlog item. To revoke or add an agent today, restart the gateway:
 
 ```bash
-# Add an agent to agents.json, then:
-launchctl kill SIGHUP gui/$(id -u)/com.datagateway.mcp
+# After editing agents.json:
+launchctl kickstart -k gui/$(id -u)/com.datagateway.mcp
 ```

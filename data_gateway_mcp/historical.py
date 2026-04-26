@@ -159,8 +159,9 @@ def is_historical_source(source: str) -> bool:
 def _signal_dict_to_item(d: dict[str, Any]) -> Item:
     """Convert a raw signals.jsonl dict to an Item.
 
-    Mirrors ``xmcp/platform/gateway_adapter.signal_to_item`` but works on
-    raw dicts rather than Signal objects (no intel dep required here).
+    Operates on raw dicts (no upstream Signal class dependency); the field
+    layout matches the Signal envelope conventionally used by the producing
+    cron.
     """
     content: dict[str, Any] = {}
     for fld in _CONTENT_FIELDS:

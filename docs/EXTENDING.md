@@ -4,16 +4,15 @@ The gateway is designed so new use cases adopt via **named extension points**, n
 
 ## 1. Add a new data source
 
-Drop a file under `data_gateway_mcp/sources/` or in any package listed in `MCP_GATEWAY_DOMAINS`:
+Drop a file in any package listed in the `MCP_GATEWAY_DOMAINS` env var (comma-separated). The decorator registers the class at import time:
 
 ```python
-from data_gateway_mcp.registry import register_source
-from data_gateway_mcp.source import Source, SourceContext
 from data_gateway_mcp.item import Item
+from data_gateway_mcp.registry import register_source
+from data_gateway_mcp.source import SourceBase, SourceContext
 
 @register_source("reddit.hot")
-class RedditHotSource(Source):
-    name = "reddit.hot"
+class RedditHotSource(SourceBase):
     domain = "intel"
     kind = "event"
 
@@ -23,11 +22,16 @@ class RedditHotSource(Source):
 
     def content_schema(self) -> dict:
         return {"title": "string", "subreddit": "string", "upvotes": "integer"}
+
+    def required_creds(self) -> list[str]:
+        return ["env:REDDIT_API_KEY"]
 ```
 
-Register the source's credential requirement via `required_creds()` — e.g. `["infisical:myproject/reddit-api-key"]` or `["env:REDDIT_API_KEY"]`. Gateway reloads credentials on SIGHUP or restart.
+`SourceBase` (in `data_gateway_mcp.source`) is the concrete base class with sensible defaults; `Source` is the structural Protocol it implements. Subclass `SourceBase` unless you have a reason to write the protocol from scratch.
 
-**Cost:** 1 file.
+Per-source config arrives via `ctx.config` (passed through unchanged from the gateway operator). `required_creds()` declares dependencies; CredBox resolves them at boot via the `vault:`, `infisical:`, `env:`, or `gh:` backends.
+
+**Cost:** 1 file. Run `data-gateway-mcp --dry-run` to confirm the source registers and credentials resolve.
 
 ## 2. Add a new query tool
 
@@ -42,16 +46,16 @@ def aggregate(source: str, since: str, group_by: str, ctx) -> list[dict]:
     ...
 ```
 
-Tool registration fires `notifications/tools/list_changed`; connected clients auto-refresh their tool list.
+Tool registration fires `notifications/tools/list_changed` if the gateway is already running and the client supports it.
 
 **Cost:** 1 file.
 
 ## 3. Add a cross-cutting concern (middleware)
 
-Middleware is a decorator chain around tool handlers. Add a new concern without touching tools or sources:
+Middleware wraps the FastMCP request path. Register a middleware factory:
 
 ```python
-# data_gateway_mcp/middleware/rate_limit.py
+# my_app/rate_limit.py
 from data_gateway_mcp.middleware import register_middleware
 
 @register_middleware(order=30)
@@ -63,7 +67,7 @@ def rate_limit(handler):
     return wrapped
 ```
 
-Ordering: lower runs first. Suggested bands: auth (10), rate_limit (30), cache (50), audit (70), retry (90).
+Ordering: lower runs first. Suggested bands: auth (10), rate_limit (30), cache (50), audit (70), retry (90). Auth (`BearerAuthMiddleware`) is wired in at gateway boot in `mcp.py`.
 
 **Cost:** 1 file.
 
@@ -77,9 +81,9 @@ await client.call("resources/subscribe", {"uri": "source://fin.insider/"})
 # then handle notifications/resources/updated events
 ```
 
-Gateway emits `notifications/resources/updated` when a new Item lands for a subscribed URI.
+The gateway emits `notifications/resources/updated` when a new Item lands for a subscribed URI. The optional NATS pipeline (`notifications.py`) drives this for sources backed by an append-only JSONL snapshot.
 
-**Cost:** 0 gateway-side infra. Agent-side: one subscribe call + handler.
+**Cost:** 0 gateway-side infra (assuming the source is already producing items). Agent-side: one subscribe call + handler.
 
 ## 5. Add observability on a new thing
 
@@ -87,55 +91,37 @@ Register a meta-source. Agents read it with the same `recent` / `search` / `reso
 
 ```python
 @register_source("gateway.rate_limits")
-class RateLimitSource(Source):
-    name = "gateway.rate_limits"
+class RateLimitSource(SourceBase):
     domain = "meta"
     kind = "snapshot"
     def fetch(self, ctx): ...
 ```
 
-No new tools. Discoverability comes for free.
+No new tools. Discoverability comes for free via `gateway.health`.
 
 **Cost:** 1 file.
 
-## 6. Add a reusable agent workflow (skill)
+## 6. Add a write action (future)
 
-Add a markdown skill under `skills/data-gateway/`:
-
-```
-skills/data-gateway/morning-brief/
-├── SKILL.md        # agent-facing description + tool-call sequence
-└── README.md       # human-facing notes
-```
-
-Skills compose existing tools into named workflows. They ship with the repo and are consumed by agent clients that support skill directories.
-
-**Cost:** 1 directory.
-
-## 7. Add a write action (phase 2)
+Phase 4 of the architecture reserves a scope grammar for write actions (`write:action.<name>` in `auth.py`), but the registration decorator and action invocation path are not yet implemented. When wired up, the shape will be roughly:
 
 ```python
-from data_gateway_mcp.registry import register_action
-
+# Future API — not yet implemented.
 @register_action("x.post_tweet")
 class PostTweetAction:
-    name = "x.post_tweet"
-    input_schema = {"text": str, "reply_to_id": Optional[str]}
+    input_schema = {"text": str, "reply_to_id": "Optional[str]"}
     reversible = True
     rate_limit = "50/day"
-    required_scopes = ["tweet.write"]
+    required_scopes = ["write:action.x.post_tweet"]
     requires_confirmation = True   # uses MCP elicitation/create
-
-    def invoke(self, args, ctx) -> ActionResult: ...
+    def invoke(self, args, ctx) -> "ActionResult": ...
 ```
 
-**Cost:** 1 file. Ships in phase 2.
+For now, the scope grammar exists; nothing consumes it.
 
-## 8. Add a new transport
+## 7. Add a new transport
 
-Phase 1 ships stdio + Streamable HTTP (127.0.0.1). To add another front (NATS, gRPC, custom):
-
-Create a new shim file (`data_gateway_mcp/transport_<name>.py`) that imports from `core.py`, wires the tool router to the new transport. Core stays untouched. All transports share CredBox, registry, middleware.
+The gateway ships stdio + Streamable HTTP (`launch.py` dispatches via `--http`). To add another front (gRPC, custom), construct a new entry script that builds the same `Gateway` object from `mcp.py` and wires it to the new transport. CredBox, registry, and middleware are reused.
 
 **Cost:** 1 file.
 
@@ -152,8 +138,7 @@ When in doubt, match your need to an axis:
 | A cross-cutting behavior | Middleware (§3) |
 | React to data arriving | Subscription (§4) |
 | Expose state about the gateway itself | Meta-source (§5) |
-| Reusable agent workflow | Skill (§6) |
-| Do something external | Action — phase 2 (§7) |
-| Reach the gateway differently | Transport (§8) |
+| Do something external (write) | Action — future (§6) |
+| Reach the gateway differently | Transport (§7) |
 
 If your need doesn't fit any axis, open an issue — the design may need a new extension point, which is itself a deliberate decision.

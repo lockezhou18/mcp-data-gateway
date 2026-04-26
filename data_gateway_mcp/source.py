@@ -18,11 +18,16 @@ class SourceContext:
     """Runtime context passed to ``Source.fetch()``.
 
     Source receives only its own credential via ``credential``; full CredBox
-    is never exposed to adapters (per phase-1 threat model §1 — adapter
-    isolation).
+    is never exposed to adapters (adapter isolation invariant).
+
+    ``config`` carries per-source configuration (e.g. ``{"n": 20}``) and is
+    passed through unchanged from whatever the gateway operator provides
+    at registration time. Adapters should ``ctx.config.get(key, default)``
+    rather than reach for any global state.
     """
 
     credential: dict[str, Any] | None = None
+    config: dict[str, Any] = field(default_factory=dict)
     state: dict[str, Any] = field(default_factory=dict)
     logger: logging.Logger = field(
         default_factory=lambda: logging.getLogger("gateway.source")

@@ -139,15 +139,28 @@ def env_resolver(var: str) -> str | None:
     return os.environ.get(var)
 
 
-def make_vault_resolver(vault_module_path: str | None = None) -> Resolver:
-    """Return a resolver reading from a Vaultwarden-backed secrets client.
+def make_vault_resolver(
+    vault_module_path: str | None = None,
+    vault_module: str = "xmcp.secrets_client",
+    vault_callable: str = "vault_read",
+) -> Resolver:
+    """Return a resolver reading from a user-supplied Vaultwarden client.
 
-    ``vault_module_path`` is an optional directory to prepend to sys.path
-    before importing ``xmcp.secrets_client.vault_read``. Useful when the
-    secrets client lives outside the installed package tree.
+    Defaults match the author's private secrets-client module layout
+    (`xmcp.secrets_client.vault_read`). Override to point at your own:
 
-    Lazy-imports to avoid requiring vault tooling at module import time.
+        make_vault_resolver(
+            vault_module_path="~/my-secrets-pkg",
+            vault_module="my_secrets",
+            vault_callable="read",
+        )
+
+    The resolver lazy-imports its target so this gateway does not require
+    a vault client at install time. If the import fails (e.g. you don't
+    use vault), the resolver returns ``None`` and `CredBox` records a
+    `available=False` reason for any source that asked for `vault:` items.
     """
+    import importlib
 
     def _resolver(item_name: str):
         try:
@@ -157,9 +170,9 @@ def make_vault_resolver(vault_module_path: str | None = None) -> Resolver:
                 expanded = os.path.expanduser(vault_module_path)
                 if expanded not in sys.path:
                     sys.path.insert(0, expanded)
-            from xmcp.secrets_client import vault_read  # type: ignore
-
-            return vault_read(item_name)
+            mod = importlib.import_module(vault_module)
+            fn = getattr(mod, vault_callable)
+            return fn(item_name)
         except Exception as exc:
             log.error(
                 "credbox: vault resolver failed for %r: %s", item_name, exc

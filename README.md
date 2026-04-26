@@ -36,9 +36,13 @@ claude mcp add data-gateway http://127.0.0.1:8001/mcp
 
 ## Writing a source plugin
 
-Implement the `Source` protocol from `data_gateway_mcp.source`:
+Subclass `SourceBase` from `data_gateway_mcp.source`:
 
 ```python
+import datetime as dt
+import json
+import urllib.request
+
 from data_gateway_mcp.item import Item
 from data_gateway_mcp.registry import register_source
 from data_gateway_mcp.source import SourceBase, SourceContext
@@ -49,19 +53,24 @@ class HackerNewsTopSource(SourceBase):
     kind = "event"
 
     def fetch(self, ctx: SourceContext) -> tuple[list[Item], dict]:
-        import urllib.request, json
+        n = int(ctx.config.get("n", 20))
         url = "https://hacker-news.firebaseio.com/v0/topstories.json"
-        ids = json.loads(urllib.request.urlopen(url).read())[:ctx.config.get("n", 20)]
+        ids = json.loads(urllib.request.urlopen(url).read())[:n]
         items = []
         for story_id in ids:
             d = json.loads(urllib.request.urlopen(
                 f"https://hacker-news.firebaseio.com/v0/item/{story_id}.json"
             ).read())
+            created_at = (
+                dt.datetime.fromtimestamp(d["time"], tz=dt.timezone.utc)
+                .isoformat(timespec="seconds")
+                .replace("+00:00", "Z")
+            )
             items.append(Item(
                 source="hn.top",
                 source_id=str(d["id"]),
                 kind="event",
-                created_at=f"{d['time']}",
+                created_at=created_at,
                 seen_at=Item.now_iso(),
                 title=d.get("title"),
                 url=d.get("url"),
@@ -149,7 +158,7 @@ data_gateway_mcp/
   notifications.py — JSONL tail → NATS → resources/updated pipeline
   launch.py        — Entry point: --http / --dry-run / --stdio
   lint.py          — Static linter for source plugin correctness
-  cli.py           — dgw CLI (health, sources, search)
+  cli.py           — dgw CLI (currently: lint subcommand only)
 
 read_signals_direct/
   server.py        — Minimal fallback MCP server (JSONL-only, no creds needed)

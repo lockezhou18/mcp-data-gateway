@@ -91,8 +91,9 @@ fetches the public HN front page, and shows the Item shape end-to-end.
 ## Adding agent identities
 
 See `docs/AUTH.md`. Identities live in
-`~/.config/data-gateway/agents.json` (overridable via
-`MCP_AGENTS_REGISTRY_PATH`). Each entry has:
+`~/.config/data-gateway/agents.json` (path is hardcoded in
+`auth.py:DEFAULT_REGISTRY_PATH` for now; env-var override is a backlog
+item). Each entry has:
 
 ```json
 {
@@ -150,13 +151,30 @@ non-localhost host — the launch script refuses to start otherwise.
   re-run unit tests — content-shape regressions are easy to introduce
   and hard to spot.
 
+## Optional integrations (lazy-loaded)
+
+The gateway has two optional integrations that lazy-import only if
+present on disk. Both are safe to ignore — the gateway runs without them.
+
+- **`agentbus`** (`launch.py`): if `~/agentbus` exists, the gateway
+  resolves a NATS URL via the agentbus Infisical helper at boot. If the
+  directory is absent, NATS URL resolution is skipped silently and the
+  subscribe pipeline runs degraded. Set `AGENTBUS_NATS_URL` directly to
+  bypass entirely.
+- **External vault client** (`credbox.py:make_vault_resolver`):
+  `make_vault_resolver()` lazy-imports a user-supplied module to read
+  Vaultwarden secrets. The defaults match the author's private layout
+  (`xmcp.secrets_client.vault_read`); pass your own
+  `vault_module=`/`vault_callable=` to point at any other client. Sources
+  that don't use `vault:`-prefixed credentials never trigger this path.
+
 ## What this repo is *not*
 
 - **Not a hosted service.** Run the gateway on your own machine for your
   own agents.
 - **Not a credential vault.** Bring your own. Resolvers shipped: `env:`,
-  `vault:` (Vaultwarden), `infisical:`, `gh:` (GitHub CLI keychain).
-  Add more in `credbox.py`.
+  `vault:` (any Vaultwarden client you wire up), `infisical:` (CLI),
+  `gh:` (GitHub CLI keychain). Add more in `credbox.py`.
 - **Not a write surface (yet).** The `write:action.*` scope grammar
   exists; no tool consumes it. Phase 4.
 - **Not a managed plugin marketplace.** Plugins are bring-your-own
