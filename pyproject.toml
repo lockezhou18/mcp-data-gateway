@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-data-gateway"
+version = "0.1.0"
+description = "Generic MCP gateway fanning N typed data sources into one read/write surface for agents."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Locke Zhou" }]
+readme = "README.md"
+dependencies = [
+    "fastmcp",
+    "pydantic>=2",
+    "nats-py>=2.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio",
+    "ruff",
+    "mypy",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["data_gateway_mcp*", "read_signals_direct*"]
+
+[project.scripts]
+data-gateway-mcp = "data_gateway_mcp.launch:main"
+dgw = "data_gateway_mcp.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "acceptance: real-runtime acceptance tests — require a live gateway process",
+    "unit: fast unit tests with no external state",
+]

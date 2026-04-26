@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd service template for mcp-data-gateway (HTTP transport).
+
+  Replace __REPO_ROOT__ with the absolute path to your repo, e.g.
+    /Users/you/mcp-data-gateway
+
+  Replace __DOMAINS__ with comma-separated module paths that register
+  your source plugins via @register_source, e.g.
+    myapp.sources
+
+  Install:
+    cp com.datagateway.mcp.plist ~/Library/LaunchAgents/
+    launchctl load -w ~/Library/LaunchAgents/com.datagateway.mcp.plist
+
+  Reload after changes:
+    launchctl kickstart -k gui/$(id -u)/com.datagateway.mcp
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.datagateway.mcp</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <!-- Point at the venv Python — Homebrew Python 3.13+ is PEP-668
+             externally-managed; fastmcp / pydantic must be in the venv. -->
+        <string>__REPO_ROOT__/.venv/bin/python</string>
+        <string>-m</string>
+        <string>data_gateway_mcp.launch</string>
+        <string>--http</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>__REPO_ROOT__</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <!-- launchd does not source shell rc files; PATH must be explicit. -->
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+
+        <!-- Add your domain repos to PYTHONPATH so @register_source
+             decorators fire on import. __REPO_ROOT__ is always needed. -->
+        <key>PYTHONPATH</key>
+        <string>__REPO_ROOT__</string>
+
+        <key>MCP_HOST</key>
+        <string>127.0.0.1</string>
+
+        <key>MCP_PORT</key>
+        <string>8001</string>
+
+        <!-- Comma-separated module paths to import at boot for source discovery.
+             Each module's import runs its @register_source decorators. -->
+        <key>MCP_GATEWAY_DOMAINS</key>
+        <string>__DOMAINS__</string>
+
+        <key>GATEWAY_LOG_LEVEL</key>
+        <string>INFO</string>
+
+        <!-- Set to true to require bearer auth for all HTTP requests.
+             MUST be set if MCP_HOST is not 127.0.0.1 (e.g. Tailscale). -->
+        <!-- <key>MCP_AUTH_REQUIRED</key> -->
+        <!-- <string>false</string> -->
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <!-- 30s minimum between automatic restarts. -->
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+
+    <key>StandardOutPath</key>
+    <string>__REPO_ROOT__/logs/gateway.out.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__REPO_ROOT__/logs/gateway.err.log</string>
+</dict>
+</plist>
